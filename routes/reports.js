@@ -38,29 +38,7 @@ router.post("/", authenticate, upload.single("image"), async (req, res, next) =>
   } catch (error) { next(error); }
 });
 
-router.get("/", authenticate, async (req, res, next) => {
-  try {
-    const { status, severity } = req.query;
-    let sql = `SELECT r.*, u.first_name AS reporter_first_name, u.last_name AS reporter_last_name
-               FROM reports r JOIN users u ON u.user_id = r.reporter_id`;
-    const conditions = [], params = [];
 
-    if (req.user.role === "Citizen") {
-      conditions.push("r.reporter_id = ?");
-      params.push(req.user.user_id);
-    } else if (req.user.role === "Responder") {
-      conditions.push("(r.assigned_responder_id = ? OR r.status = 'Pending')");
-      params.push(req.user.user_id);
-    }
-    if (status) { conditions.push("r.status = ?"); params.push(status); }
-    if (severity) { conditions.push("r.severity = ?"); params.push(severity); }
-    if (conditions.length) sql += " WHERE " + conditions.join(" AND ");
-    sql += " ORDER BY r.created_at DESC";
-
-    const [rows] = await pool.execute(sql, params);
-    res.json(rows);
-  } catch (error) { next(error); }
-});
 
 router.get("/:id", authenticate, async (req, res, next) => {
   try {
@@ -119,6 +97,30 @@ router.put("/:id/status", authenticate, allowRoles("Responder", "Administrator")
     await writeAudit(req.user.user_id, req.user.role, "UPDATE_REPORT", "reports", req.params.id,
       { oldStatus: old.status, newStatus, oldSeverity: old.severity, newSeverity });
     res.json({ message: "Report updated successfully." });
+  } catch (error) { next(error); }
+});
+
+router.get("/", authenticate, async (req, res, next) => {
+  try {
+    const { status, severity } = req.query;
+    let sql = `SELECT r.*, u.first_name AS reporter_first_name, u.last_name AS reporter_last_name
+               FROM reports r JOIN users u ON u.user_id = r.reporter_id`;
+    const conditions = [], params = [];
+
+    if (req.user.role === "Citizen") {
+      conditions.push("r.reporter_id = ?");
+      params.push(req.user.user_id);
+    } else if (req.user.role === "Responder") {
+      conditions.push("(r.assigned_responder_id = ? OR r.status = 'Pending')");
+      params.push(req.user.user_id);
+    }
+    if (status) { conditions.push("r.status = ?"); params.push(status); }
+    if (severity) { conditions.push("r.severity = ?"); params.push(severity); }
+    if (conditions.length) sql += " WHERE " + conditions.join(" AND ");
+    sql += " ORDER BY r.created_at DESC";
+
+    const [rows] = await pool.execute(sql, params);
+    res.json(rows);
   } catch (error) { next(error); }
 });
 
